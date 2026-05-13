@@ -40,8 +40,10 @@ export function getTypeOrmConfig(options: TypeOrmConfigOptions): TypeOrmModuleOp
   const nodeEnv = config?.get<string>('NODE_ENV') ?? process.env.NODE_ENV ?? 'development';
   const isProduction = nodeEnv === 'production';
   const isTest = nodeEnv === 'test';
-  const shouldLoadMigrations = isProduction || isTest;
+  const isCloud = nodeEnv === 'cloud';
+  const shouldLoadMigrations = isProduction || isTest || isCloud;
   const shouldSynchronize = nodeEnv === 'development';
+  const shouldUseCompiledMigrations = isProduction || isCloud;
   const resolvedMigrationsTableName = migrationsTableName ?? 'typeorm_migrations';
   const resolvedDatabase =
     database ??
@@ -80,9 +82,15 @@ export function getTypeOrmConfig(options: TypeOrmConfigOptions): TypeOrmModuleOp
     autoLoadEntities: true,
     synchronize: shouldSynchronize,
     migrationsRun: shouldLoadMigrations,
-    migrations: shouldLoadMigrations ? [isProduction ? migrationsDistPath : migrationsPath] : [],
+    migrations: shouldLoadMigrations ? [shouldUseCompiledMigrations ? migrationsDistPath : migrationsPath] : [],
     migrationsTableName: resolvedMigrationsTableName,
     migrationsTransactionMode: 'all',
+    ...(isCloud && {
+      ssl: { rejectUnauthorized: false },
+      extra: {
+        ssl: { rejectUnauthorized: false },
+      },
+    }),
     //logging: !isProduction,
   };
 }
