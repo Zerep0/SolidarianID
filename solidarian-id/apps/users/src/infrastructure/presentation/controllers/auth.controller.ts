@@ -153,7 +153,7 @@ export class AuthController {
   }
 
   private setAccessTokenCookie(response: Response, accessToken: string): void {
-    const secure = process.env.NODE_ENV !== 'test' && this.configService.get<boolean>('DOCKER_LOCAL') !== true;
+    const secure = process.env.NODE_ENV !== 'test' || this.configService.get<boolean>('DOCKER_LOCAL') !== true;
 
     response.cookie('AccessToken', accessToken, {
       httpOnly: true,
@@ -165,7 +165,7 @@ export class AuthController {
   }
 
   private setRefreshTokenCookie(response: Response, refreshToken: string): void {
-    const secure = process.env.NODE_ENV !== 'test' && this.configService.get<boolean>('DOCKER_LOCAL') !== true;
+    const secure = process.env.NODE_ENV !== 'test' || this.configService.get<boolean>('DOCKER_LOCAL') !== true;
 
     response.cookie('RefreshToken', refreshToken, {
       httpOnly: true,
