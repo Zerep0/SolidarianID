@@ -169,7 +169,7 @@ jobs:
               "DEPLOY_MODE=${{ inputs.is_cloud_deploy }}",
               "if [ \"$DEPLOY_MODE\" = \"aws\" ]; then DEPLOY_SECRET_ID=prod/solidarian-id-cloud; COMPOSE_PROFILE_FLAG=\"\"; else DEPLOY_SECRET_ID=prod/solidarianid; COMPOSE_PROFILE_FLAG=\"--profile local\"; fi",
               "SECRET_JSON=$(aws secretsmanager get-secret-value --secret-id \"$DEPLOY_SECRET_ID\" --query SecretString --output text --region ${{ env.AWS_REGION }})",
-              "echo \"$SECRET_JSON\" | jq -r 'to_entries | map(\"\\(.key)=\\(.value|tostring)\") | .[]' > /home/ec2-user/.env.solidarianid",
+              "echo \"$SECRET_JSON\" | jq -r \"to_entries | map(\\\"\\\\(.key)=\\\\(.value|tostring)\\\") | .[]\" > /home/ec2-user/.env.solidarianid",
               "docker compose --env-file /home/ec2-user/.env.solidarianid ${COMPOSE_PROFILE_FLAG} -f /home/ec2-user/composes/docker-compose.yml -f /home/ec2-user/composes/docker-compose.apps.yml -f /home/ec2-user/composes/docker-compose.prod.yml up -d --force-recreate --pull always --remove-orphans"
             ]' \
             --query "Command.CommandId" \
