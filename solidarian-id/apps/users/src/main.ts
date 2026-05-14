@@ -59,11 +59,14 @@ async function bootstrap() {
 
   await app.startAllMicroservices();
 
+  // TODO: revisar esto para produción, ya que puede ser un riesgo de seguridad permitir cualquier origen con credenciales.
   app.enableCors({
-    origin: configService.get<string>('FRONTEND_URL'),
-    exposedHeaders: ['Location'],
-    methods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+    origin: true,
     credentials: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type'],
+    optionsSuccessStatus: 204,
+    maxAge: 600,
   });
 
   const port = configService.get<number>('USERS_PORT') ?? 3001;
