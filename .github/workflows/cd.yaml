@@ -139,6 +139,7 @@ jobs:
       - name: Force new deployment (if stack unchanged)
         run: |
           set -euo pipefail
+          echo "Using deployment mode: ${{ inputs.is_cloud_deploy }}"
 
           INSTANCE_ID="$(aws cloudformation describe-stack-resources \
             --stack-name MyStackApp \
@@ -165,7 +166,11 @@ jobs:
               "AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text --region ${{ env.AWS_REGION }})",
               "export ECR_REGISTRY=${AWS_ACCOUNT_ID}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com",
               "aws ecr get-login-password --region ${{ env.AWS_REGION }} | docker login --username AWS --password-stdin ${ECR_REGISTRY}",
-              "docker compose --env-file /home/ec2-user/.env.solidarianid -f /home/ec2-user/composes/docker-compose.yml -f /home/ec2-user/composes/docker-compose.apps.yml -f /home/ec2-user/composes/docker-compose.prod.yml up -d --force-recreate --pull always --remove-orphans"
+              "DEPLOY_MODE=${{ inputs.is_cloud_deploy }}",
+              "if [ \"$DEPLOY_MODE\" = \"aws\" ]; then DEPLOY_SECRET_ID=prod/solidarian-id-cloud; COMPOSE_PROFILE_FLAG=\"\"; else DEPLOY_SECRET_ID=prod/solidarianid; COMPOSE_PROFILE_FLAG=\"--profile local\"; fi",
+              "SECRET_JSON=$(aws secretsmanager get-secret-value --secret-id \"$DEPLOY_SECRET_ID\" --query SecretString --output text --region ${{ env.AWS_REGION }})",
+              "echo \"$SECRET_JSON\" | jq -r 'to_entries | map(\"\\(.key)=\\(.value|tostring)\") | .[]' > /home/ec2-user/.env.solidarianid",
+              "docker compose --env-file /home/ec2-user/.env.solidarianid ${COMPOSE_PROFILE_FLAG} -f /home/ec2-user/composes/docker-compose.yml -f /home/ec2-user/composes/docker-compose.apps.yml -f /home/ec2-user/composes/docker-compose.prod.yml up -d --force-recreate --pull always --remove-orphans"
             ]' \
             --query "Command.CommandId" \
             --output text)"
