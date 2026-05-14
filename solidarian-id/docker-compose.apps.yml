@@ -56,8 +56,6 @@ services:
       - OAUTH_FAILURE_REDIRECT_URL=${OAUTH_FAILURE_REDIRECT_URL}
       - KAFKAJS_NO_PARTITIONER_WARNING=1
     depends_on:
-      postgres:
-        condition: service_healthy
       kafka:
         condition: service_healthy
       kafka-init:
@@ -91,8 +89,6 @@ services:
       - VAPID_SUBJECT=${VAPID_SUBJECT}
       - KAFKAJS_NO_PARTITIONER_WARNING=1
     depends_on:
-      postgres:
-        condition: service_healthy
       kafka:
         condition: service_healthy
       kafka-init:
