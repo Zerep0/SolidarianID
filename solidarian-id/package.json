@@ -76,12 +76,8 @@
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.3",
     "cross-env": "^10.1.0",
-    "eslint-plugin-cypress": "^5.2.0",
-    "eslint-plugin-jest": "^29.11.0",
-    "eslint-plugin-jest-dom": "^5.5.0",
     "express-handlebars": "^8.0.2",
     "express-session": "^1.18.2",
-    "hbs": "^4.2.0",
     "js-yaml": "^4.1.1",
     "kafkajs": "^2.2.4",
     "mongoose": "^9.0.2",
@@ -91,15 +87,14 @@
     "rxjs": "^7.8.1",
     "shallow-equal-object": "^1.1.1",
     "tailwindcss": "^4.1.18",
-    "typeorm": "^0.3.28",
-    "uuid": "^8.3.2"
+    "typeorm": "^0.3.28"
   },
   "devDependencies": {
     "@eslint/js": "^9.18.0",
     "@faker-js/faker": "^9.3.0",
-    "@nestjs/cli": "^11.0.0",
     "@iconify/json": "^2.2.419",
     "@iconify/tailwind4": "^1.2.0",
+    "@nestjs/cli": "^11.0.0",
     "@nestjs/schematics": "^11.0.0",
     "@nestjs/testing": "^11.0.1",
     "@stryker-mutator/core": "^9.4.0",
@@ -117,12 +112,14 @@
     "@types/node": "^22.19.3",
     "@types/pdfkit": "^0.17.4",
     "@types/supertest": "^6.0.2",
-    "@types/uuid": "^10.0.0",
     "cypress": "^15.8.1",
     "daisyui": "^5.5.14",
     "esbuild": "^0.27.2",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",
+    "eslint-plugin-cypress": "^5.2.1",
+    "eslint-plugin-jest": "^29.12.1",
+    "eslint-plugin-jest-dom": "^5.5.0",
     "eslint-plugin-prettier": "^5.2.2",
     "globals": "^16.0.0",
     "jest": "^30.0.0",
@@ -139,5 +136,10 @@
     "ts-node": "^10.9.2",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.20.0"
+  },
+  "overrides": {
+    "express": {
+      "qs": "6.17.2"
+    }
   }
 }
