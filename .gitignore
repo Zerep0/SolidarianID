@@ -183,3 +183,6 @@ web_modules/
 public/sw*
 public/swe-worker*
 commits-counter.sh
+
+# Local security audit artifacts
+/solidarian-security/

@@ -28,7 +28,7 @@ import {
   ApiInternalServerErrorResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
-} from '@nestjs/swagger/dist/decorators/api-response.decorator';
+} from '@nestjs/swagger';
 import { CurrentUser, JwtAuthGuard } from '@solidarianid/security/nestjs';
 
 @Controller('communities')

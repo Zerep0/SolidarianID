@@ -89,14 +89,10 @@
     "cookie-parser": "^1.4.7",
     "cross-env": "^10.1.0",
     "dataloader": "^2.2.3",
-    "eslint-plugin-cypress": "^5.2.0",
-    "eslint-plugin-jest": "^29.11.0",
-    "eslint-plugin-jest-dom": "^5.5.0",
     "express-handlebars": "^8.0.2",
     "express-session": "^1.18.2",
     "graphql": "^16.13.2",
     "graphql-subscriptions": "^3.0.0",
-    "hbs": "^4.2.0",
     "js-yaml": "^4.1.1",
     "kafkajs": "^2.2.4",
     "mongoose": "^9.0.2",
@@ -110,7 +106,7 @@
     "rxjs": "^7.8.1",
     "tailwindcss": "^4.1.18",
     "typeorm": "^0.3.28",
-    "uuid": "^8.3.2",
+    "uuid": "^11.1.1",
     "web-push": "^3.6.7"
   },
   "devDependencies": {
@@ -142,13 +138,15 @@
     "@types/passport-local": "^1.0.38",
     "@types/pdfkit": "^0.17.4",
     "@types/supertest": "^6.0.2",
-    "@types/uuid": "^10.0.0",
     "@types/web-push": "^3.6.4",
     "cypress": "^15.8.1",
     "daisyui": "^5.5.14",
     "esbuild": "^0.27.2",
     "eslint": "^9.18.0",
     "eslint-config-prettier": "^10.0.1",
+    "eslint-plugin-cypress": "^5.2.0",
+    "eslint-plugin-jest": "^29.11.0",
+    "eslint-plugin-jest-dom": "^5.5.0",
     "eslint-plugin-prettier": "^5.2.2",
     "globals": "^16.0.0",
     "jest": "^30.0.0",
@@ -167,5 +165,21 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.20.0",
     "webpack": "^5.105.4"
+  },
+  "overrides": {
+    "express": {
+      "qs": "6.17.2"
+    },
+    "@nestjs/graphql": {
+      "@graphql-tools/utils": "12.0.2",
+      "ws": "8.23.3"
+    },
+    "@graphql-tools/utils": "12.0.2",
+    "@kurrent/kurrentdb-client": {
+      "semver": "7.8.6"
+    },
+    "jsonwebtoken": {
+      "semver": "7.8.6"
+    }
   }
 }
