@@ -1,15 +1,17 @@
 name: CI - SolidarianID - Backend
 
 on:
-  # El CI se ejecutará en cada push o pull request a la rama develop
+  # CI automático en develop; ejecución manual en otras ramas
   push:
     paths:
       - "solidarian-id/**"
+      - ".github/workflows/backend-ci.yaml"
       - "!docs/**"
     branches: [develop]
   pull_request:
     paths:
       - "solidarian-id/**"
+      - ".github/workflows/backend-ci.yaml"
       - "deployment/**"
     branches: [develop]
   workflow_dispatch:
@@ -174,3 +176,47 @@ jobs:
         with:
           name: sonar-cnes-report
           path: solidarian-id/reports/sonar
+
+
+  image-security:
+    name: Image Security - ${{ matrix.app }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [admin, communities, users]
+    env:
+      IMAGE: solidarianid-${{ matrix.app }}:ci
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+        with:
+          persist-credentials: false
+
+      - name: Build Docker image
+        run: docker build -f solidarian-id/apps/${{ matrix.app }}/Dockerfile -t "$IMAGE" solidarian-id
+
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+        with:
+          version: v0.76.1
+
+      - name: Trivy - Generate CycloneDX SBOM
+        run: |
+          mkdir -p trivy-reports
+          trivy image --image-src docker --format cyclonedx --output trivy-reports/sbom.cdx.json "$IMAGE"
+
+      - name: Trivy - CVE Security Gate
+        run: |
+          set -o pipefail
+          trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$IMAGE" | tee trivy-reports/vulnerabilities.txt
+
+      - name: Upload Trivy reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: trivy-${{ matrix.app }}
+          path: trivy-reports/
+          retention-days: 14

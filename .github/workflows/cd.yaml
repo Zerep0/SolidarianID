@@ -4,172 +4,144 @@ on:
 
 jobs:
   cd:
-    name: CD Pipeline
+    name: Build, scan and publish signed images
     runs-on: ubuntu-latest
-    environment: production
-    env:
-      AWS_REGION: eu-south-2
-      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Generate image tag
         id: image-tag
         run: |
           SHORT_SHA=$(echo ${{ github.sha }} | cut -c1-7)
-          IMAGE_TAG="${SHORT_SHA}-$(date +%s)"
+          IMAGE_TAG="${SHORT_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           echo "tag=${IMAGE_TAG}" >> $GITHUB_OUTPUT
 
-      - name: Login to Docker Hub
-        uses: docker/login-action@v3
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_ACCESS_TOKEN }}
-
-      - name: Build and push Docker images
-        id: build-images
+      - name: Build backend Docker images
         working-directory: solidarian-id
-        env:
-          IMAGE_TAG: ${{ steps.image-tag.outputs.tag }}
         run: |
           set -euo pipefail
-
-          # Build all 3 apps
           docker compose -f docker-compose.yml -f docker-compose.dev.yml -p deployment build admin-app users-app communities-app
 
-          # Tag and push admin-app
-          docker tag deployment-admin-app:latest ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-admin:$IMAGE_TAG
-          docker tag deployment-admin-app:latest ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-admin:latest
-          docker push ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-admin:$IMAGE_TAG
-          docker push ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-admin:latest
+      - name: Build frontend Docker image
+        run: docker build -f solidarian-frontend/dockerfile -t solidarianid-frontend:scan solidarian-frontend
 
-          # Tag and push users-app
-          docker tag deployment-users-app:latest ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-users:$IMAGE_TAG
-          docker tag deployment-users-app:latest ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-users:latest
-          docker push ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-users:$IMAGE_TAG
-          docker push ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-users:latest
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+        with:
+          version: v0.76.1
 
-          # Tag and push communities-app
-          docker tag deployment-communities-app:latest ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-communities:$IMAGE_TAG
-          docker tag deployment-communities-app:latest ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-communities:latest
-          docker push ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-communities:$IMAGE_TAG
-          docker push ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-communities:latest
+      - name: Trivy - Generate CycloneDX SBOM
+        run: |
+          set -euo pipefail
+          mkdir -p trivy-reports
+          for app in admin users communities frontend; do
+            image="deployment-${app}-app:latest"
+            if [[ "$app" == frontend ]]; then image="solidarianid-frontend:scan"; fi
+            trivy image --image-src docker --format cyclonedx --output "trivy-reports/${app}-sbom.cdx.json" "$image"
+          done
 
-      - name: Build and push frontend image
-        id: build-frontend-image
+      - name: Trivy - CVE Security Gate
+        run: |
+          set -euo pipefail
+          failed=0
+          for app in admin users communities frontend; do
+            image="deployment-${app}-app:latest"
+            if [[ "$app" == frontend ]]; then image="solidarianid-frontend:scan"; fi
+            if ! trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 "$image" | tee "trivy-reports/${app}-vulnerabilities.txt"; then
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+      - name: Upload Trivy reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: trivy-release-images
+          path: trivy-reports/
+          retention-days: 14
+
+      - name: Login to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      - name: Push candidate images to GHCR
+        id: candidates
         env:
           IMAGE_TAG: ${{ steps.image-tag.outputs.tag }}
         run: |
           set -euo pipefail
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          for app in admin users communities frontend; do
+            image="deployment-${app}-app:latest"
+            if [[ "$app" == frontend ]]; then image="solidarianid-frontend:scan"; fi
+            target="ghcr.io/$owner/solidarianid-$app"
+            candidate="$target:candidate-$IMAGE_TAG"
+            docker tag "$image" "$candidate"
+            push_output="$(docker push "$candidate")"
+            printf '%s\n' "$push_output"
+            digest="$(printf '%s\n' "$push_output" | sed -nE 's/.*digest: (sha256:[0-9a-f]{64}).*/\1/p' | tail -n 1)"
+            [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            [[ "$(docker buildx imagetools inspect "$candidate" --format '{{.Manifest.Digest}}')" == "$digest" ]]
+            echo "$app=$target@$digest" >> "$GITHUB_OUTPUT"
+          done
 
-          docker build -f solidarian-frontend/dockerfile \
-            -t ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-frontend:$IMAGE_TAG \
-            -t ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-frontend:latest \
-            solidarian-frontend
-
-          docker push ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-frontend:$IMAGE_TAG
-          docker push ${{ secrets.DOCKERHUB_USERNAME }}/solidarianid-frontend:latest
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: eu-south-2
-
-      - name: Deploy Network Stack
-        working-directory: solidarian-id
-        run: |
-          aws cloudformation deploy \
-            --stack-name MyStackNetwork \
-            --template-file lab-network.yaml \
-            --capabilities CAPABILITY_NAMED_IAM CAPABILITY_AUTO_EXPAND \
-            --no-fail-on-empty-changeset
-
-      - name: Deploy Application Stack
-        working-directory: solidarian-id
-        run: |
-          aws cloudformation deploy \
-            --stack-name MyStackApp \
-            --template-file stack.yaml \
-            --parameter-overrides \
-              DockerHubUsername=${{ secrets.DOCKERHUB_USERNAME }} \
-              AmazonLinuxAMIID=ami-02e50d15ca7664be9 \
-              ExistingEipAllocationId=eipalloc-086485758b47098be \
-              NetworkStackName=MyStackNetwork \
-            --capabilities CAPABILITY_NAMED_IAM \
-            --no-fail-on-empty-changeset
-
-      - name: Force new deployment (if stack unchanged)
+      - name: Cosign - Sign images (keyless)
+        env:
+          ADMIN_IMAGE: ${{ steps.candidates.outputs.admin }}
+          USERS_IMAGE: ${{ steps.candidates.outputs.users }}
+          COMMUNITIES_IMAGE: ${{ steps.candidates.outputs.communities }}
+          FRONTEND_IMAGE: ${{ steps.candidates.outputs.frontend }}
         run: |
           set -euo pipefail
+          for image in "$ADMIN_IMAGE" "$USERS_IMAGE" "$COMMUNITIES_IMAGE" "$FRONTEND_IMAGE"; do
+            cosign sign --yes "$image"
+          done
 
-          INSTANCE_ID="$(aws cloudformation describe-stack-resources \
-            --stack-name MyStackApp \
-            --logical-resource-id WebServerInstance \
-            --query 'StackResources[0].PhysicalResourceId' \
-            --output text)"
-
-          if [ -z "$INSTANCE_ID" ] || [ "$INSTANCE_ID" = "None" ]; then
-            echo "No instance id found"
-            exit 1
-          fi
-
-          echo "Forcing deployment on instance: $INSTANCE_ID"
-
-          CMD_ID="$(aws ssm send-command \
-            --instance-ids "$INSTANCE_ID" \
-            --document-name "AWS-RunShellScript" \
-            --parameters 'commands=["cd /home/ec2-user && docker-compose --env-file /home/ec2-user/.env.solidarianid pull && docker-compose --env-file /home/ec2-user/.env.solidarianid up -d --force-recreate"]' \
-            --query "Command.CommandId" \
-            --output text)"
-
-          aws ssm wait command-executed --command-id "$CMD_ID" --instance-id "$INSTANCE_ID"
-
-          STATUS="$(aws ssm get-command-invocation \
-            --command-id "$CMD_ID" \
-            --instance-id "$INSTANCE_ID" \
-            --query "Status" \
-            --output text)"
-
-          if [ "$STATUS" != "Success" ]; then
-            echo "SSM failed: $STATUS"
-            aws ssm get-command-invocation --command-id "$CMD_ID" --instance-id "$INSTANCE_ID"
-            exit 1
-          fi
-
-      - name: Get deployment URLs
-        id: get-urls
+      - name: Cosign - Verify signatures
+        env:
+          ADMIN_IMAGE: ${{ steps.candidates.outputs.admin }}
+          USERS_IMAGE: ${{ steps.candidates.outputs.users }}
+          COMMUNITIES_IMAGE: ${{ steps.candidates.outputs.communities }}
+          FRONTEND_IMAGE: ${{ steps.candidates.outputs.frontend }}
         run: |
-          ADMIN_URL=$(aws cloudformation describe-stacks \
-            --stack-name MyStackApp \
-            --query 'Stacks[0].Outputs[?OutputKey==`AdminURL`].OutputValue' \
-            --output text)
-          USERS_URL=$(aws cloudformation describe-stacks \
-            --stack-name MyStackApp \
-            --query 'Stacks[0].Outputs[?OutputKey==`UsersURL`].OutputValue' \
-            --output text)
-          COMMUNITIES_URL=$(aws cloudformation describe-stacks \
-            --stack-name MyStackApp \
-            --query 'Stacks[0].Outputs[?OutputKey==`CommunitiesURL`].OutputValue' \
-            --output text)
-          echo "admin-url=${ADMIN_URL}" >> $GITHUB_OUTPUT
-          echo "users-url=${USERS_URL}" >> $GITHUB_OUTPUT
-          echo "communities-url=${COMMUNITIES_URL}" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          for image in "$ADMIN_IMAGE" "$USERS_IMAGE" "$COMMUNITIES_IMAGE" "$FRONTEND_IMAGE"; do
+            cosign verify "$image" \
+              --certificate-identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/cd.yaml@${GITHUB_REF}" \
+              --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
+          done
 
-      - name: Deployment Status
-        if: ${{ success() }}
+      - name: Promote signed release images
+        env:
+          IMAGE_TAG: ${{ steps.image-tag.outputs.tag }}
+          ADMIN_IMAGE: ${{ steps.candidates.outputs.admin }}
+          USERS_IMAGE: ${{ steps.candidates.outputs.users }}
+          COMMUNITIES_IMAGE: ${{ steps.candidates.outputs.communities }}
+          FRONTEND_IMAGE: ${{ steps.candidates.outputs.frontend }}
         run: |
-          echo "🥵 Deployment successful!"
-          echo "Admin App URL: ${{ steps.get-urls.outputs.admin-url }}"
-          echo "Users App URL: ${{ steps.get-urls.outputs.users-url }}"
-          echo "Communities App URL: ${{ steps.get-urls.outputs.communities-url }}"
-
-      - name: Deployment Failure Notification
-        if: ${{ failure() }}
-        run: |
-          echo "❌ Deployment failed!"
+          set -euo pipefail
+          for image in "$ADMIN_IMAGE" "$USERS_IMAGE" "$COMMUNITIES_IMAGE" "$FRONTEND_IMAGE"; do
+            target="${image%@*}"
+            digest="${image#*@}"
+            release="$target:$IMAGE_TAG"
+            docker buildx imagetools create --prefer-index=false --tag "$release" "$image"
+            [[ "$(docker buildx imagetools inspect "$release" --format '{{.Manifest.Digest}}')" == "$digest" ]]
+            cosign verify "$release" \
+              --certificate-identity="https://github.com/${GITHUB_REPOSITORY}/.github/workflows/cd.yaml@${GITHUB_REF}" \
+              --certificate-oidc-issuer="https://token.actions.githubusercontent.com"
+            printf -- '- `%s` → `%s`\n' "$release" "$digest" >> "$GITHUB_STEP_SUMMARY"
+          done
