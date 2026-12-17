@@ -388,7 +388,7 @@ describe('RequestsServiceImpl', () => {
       expect(mockEventBus.publish).toHaveBeenCalledWith([
         expect.objectContaining({
           type: 'RequestCreatedEvent',
-          id: expect.any(String) as unknown as string,
+          id: expect.any(String) as unknown,
         }) as unknown as object,
       ]);
     });

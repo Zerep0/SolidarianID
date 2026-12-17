@@ -351,7 +351,7 @@ export class User extends AggregateRoot<UserProps> {
         break;
       case UserPreferencesUpdatedEvent.name:
         this.props.userPreferences = UserPreferences.create({
-          preferredSDGs: (event as UserPreferencesUpdatedEvent).preferredSDGs as SustainableDevelopmentGoal[],
+          preferredSDGs: (event as UserPreferencesUpdatedEvent).preferredSDGs,
           preferredCategories: (event as UserPreferencesUpdatedEvent).preferredCategories as CauseCategory[],
           durationPreferences: (event as UserPreferencesUpdatedEvent).durationPreferences as DurationPreference[],
           notificationsEnabled: (event as UserPreferencesUpdatedEvent).notificationsEnabled,

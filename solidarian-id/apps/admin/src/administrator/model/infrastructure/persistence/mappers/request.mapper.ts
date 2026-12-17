@@ -33,7 +33,7 @@ export class RequestMapper extends Mapper<Request<unknown>, RequestEntity> {
       return {
         ...baseFields,
         type: RequestType.COMMUNITY,
-      } as CommunityRequestEntity;
+      };
     }
 
     if (model instanceof CauseRequest) {
@@ -63,7 +63,7 @@ export class RequestMapper extends Mapper<Request<unknown>, RequestEntity> {
   fromPersistence(entity: RequestEntity): Either<ValidationError, Request<unknown>> {
     switch (entity.type) {
       case RequestType.COMMUNITY:
-        return this.reconstituteCommunityRequest(entity as CommunityRequestEntity);
+        return this.reconstituteCommunityRequest(entity);
       case RequestType.CAUSE:
         return this.reconstituteCauseRequest(entity as CauseRequestEntity);
       case RequestType.ACTION:

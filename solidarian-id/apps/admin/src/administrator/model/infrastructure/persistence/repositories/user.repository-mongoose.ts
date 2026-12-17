@@ -37,7 +37,7 @@ export class UserRepositoryMongoose extends RepositoryMongoose<User, UserEntity>
 
       const userEntities: User[] = [];
       for (const doc of documents) {
-        const userOrError = this.userMapper.fromPersistence(doc as UserEntity);
+        const userOrError = this.userMapper.fromPersistence(doc);
         if (userOrError.isLeft()) {
           return left(new RepositoryException('Failed to map user entity.', userOrError.value));
         }

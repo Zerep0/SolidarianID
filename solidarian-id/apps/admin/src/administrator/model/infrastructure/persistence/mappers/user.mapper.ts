@@ -22,7 +22,7 @@ export class UserMapper implements Mapper<User, UserEntity> {
         communityName: membership.communityName,
         role: membership.role,
       })),
-    } as UserEntity;
+    };
   }
 
   fromPersistence(document: UserEntity): Either<ValidationError, User> {

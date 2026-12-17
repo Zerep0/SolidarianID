@@ -17,7 +17,7 @@ const normalizeOdsValues = ({ value }: { value: unknown }): SustainableDevelopme
     .map(item => item.replace(/^ODS_/i, ''))
     .map(item => Number(item));
 
-  return normalizedValues as SustainableDevelopmentGoal[];
+  return normalizedValues;
 };
 
 export class ExploreCausesQueryDto {

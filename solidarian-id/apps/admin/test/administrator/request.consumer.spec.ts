@@ -11,16 +11,15 @@ import { Logger } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { CommunityRequestEventDto, EventType, RequestEvent } from '@solidarianid/kafka';
 
-const createMockRequestsService = (): jest.Mocked<RequestsService> =>
-  ({
-    createRequest: jest.fn(),
-    updateStatus: jest.fn(),
-    getCommunityRequestsPending: jest.fn(),
-    getCauseRequestsPending: jest.fn(),
-    getActionRequestsPending: jest.fn(),
-    getCausesGroupByOds: jest.fn(),
-    getCountByStatusAndType: jest.fn(),
-  }) as jest.Mocked<RequestsService>;
+const createMockRequestsService = (): jest.Mocked<RequestsService> => ({
+  createRequest: jest.fn(),
+  updateStatus: jest.fn(),
+  getCommunityRequestsPending: jest.fn(),
+  getCauseRequestsPending: jest.fn(),
+  getActionRequestsPending: jest.fn(),
+  getCausesGroupByOds: jest.fn(),
+  getCountByStatusAndType: jest.fn(),
+});
 
 const createMockCommunityRequestEventDto = (
   overrides?: Partial<CommunityRequestEventDto>,

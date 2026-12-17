@@ -62,7 +62,7 @@ export class AuthController {
   @Get('google/callback')
   async googleCallback(@Req() request: Request, @Res() response: Response): Promise<void> {
     try {
-      const oauthUser = request.user as OAuthAuthenticatedUser | undefined;
+      const oauthUser: OAuthAuthenticatedUser | undefined = request.user;
       const userId = oauthUser?.user?.id?.value;
       const newUser = oauthUser?.newUser;
 

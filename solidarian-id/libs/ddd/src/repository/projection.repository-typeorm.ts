@@ -2,7 +2,7 @@ import { Either, left, right } from '@app/ddd/either';
 import { EntityNotFoundException } from '@app/ddd/repository/exceptions/entity-not-found.exception';
 import { RepositoryException } from '@app/ddd/repository/exceptions/repository.exception';
 import { ProjectionRepository } from '@app/ddd/repository/projection.repository';
-import { FindOptionsWhere, ObjectLiteral, Repository as TypeOrmRepository } from 'typeorm';
+import { ObjectLiteral, Repository as TypeOrmRepository } from 'typeorm';
 
 export class ProjectionRepositoryTypeOrm<TProjection extends ObjectLiteral> extends ProjectionRepository<TProjection> {
   constructor(protected readonly repository: TypeOrmRepository<TProjection>) {
@@ -23,7 +23,7 @@ export class ProjectionRepositoryTypeOrm<TProjection extends ObjectLiteral> exte
   ): Promise<Either<RepositoryException | EntityNotFoundException, TProjection>> {
     try {
       const entity = await this.repository.findOne({
-        where: where as FindOptionsWhere<TProjection>,
+        where,
       });
 
       if (!entity) {

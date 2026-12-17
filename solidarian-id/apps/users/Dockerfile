@@ -22,7 +22,9 @@ RUN apk add --no-cache dumb-init \
 
 # Copiar dependencias de producción
 COPY package*.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+# NPM only installs dependencies; the application runs directly with Node.js.
+RUN npm ci --omit=dev && npm cache clean --force \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 
 # Copiar solo la app users construida
 COPY --from=builder --chown=nestjs:nodejs /app/dist/apps/users ./dist/apps/users

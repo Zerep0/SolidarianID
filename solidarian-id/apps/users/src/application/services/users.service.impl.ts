@@ -50,7 +50,7 @@ export class UsersServiceImpl extends UsersService {
   ): Promise<Either<ValidationError | RepositoryException, { user: User; newUser: boolean }>> {
     const registerResult = await this.registerUser(command);
     if (registerResult.isLeft()) {
-      return left(registerResult.value as ValidationError | RepositoryException);
+      return left(registerResult.value);
     }
 
     const createdUserOrError = await this.usersRepository.findById(registerResult.value);

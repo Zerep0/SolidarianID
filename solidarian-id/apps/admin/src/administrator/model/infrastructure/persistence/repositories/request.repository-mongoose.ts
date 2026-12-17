@@ -179,7 +179,7 @@ export class RequestRepositoryMongoose
           : [];
 
         return this.requestMapper.fromPersistenceAggregate(
-          root as unknown as CommunityRequestEntity,
+          root,
           causes as unknown as CauseRequestEntity[],
           actions as unknown as ActionRequestEntity[],
         );
@@ -197,7 +197,7 @@ export class RequestRepositoryMongoose
         );
       }
 
-      return this.requestMapper.fromPersistence(root as RequestEntity);
+      return this.requestMapper.fromPersistence(root);
     } catch (error: unknown) {
       return left(new RepositoryException('Failed to find request.', error));
     }
@@ -209,9 +209,7 @@ export class RequestRepositoryMongoose
   ): Promise<Either<RepositoryException, Request<unknown>[]>> {
     const documents = await this.requestModel.find({ status, type }).lean().exec();
 
-    const requestsOrError = sequence(
-      documents.map(document => this.requestMapper.fromPersistence(document as RequestEntity)),
-    );
+    const requestsOrError = sequence(documents.map(document => this.requestMapper.fromPersistence(document)));
 
     if (requestsOrError.isLeft()) {
       return left(new RepositoryException('Failed to map requests from persistence', requestsOrError.value));
