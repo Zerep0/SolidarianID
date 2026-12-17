@@ -1,0 +1,121 @@
+name: Frontend security repair validation (temporary)
+
+on:
+  push:
+    branches:
+      - fix/frontend-trivy-repair
+
+permissions:
+  contents: write
+
+jobs:
+  remediate:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout branch
+        uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8
+        with:
+          persist-credentials: true
+      - name: Use Node 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Prepare PNPM
+        run: |
+          corepack enable
+          corepack prepare pnpm@11.0.8 --activate
+          pnpm --version
+      - name: Apply targeted dependency upgrades and runtime hardening
+        working-directory: solidarian-frontend
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path('package.json')
+          data=json.loads(p.read_text())
+          data['packageManager']='pnpm@11.0.8'
+          data['dependencies']['next']='16.4.1'
+          data['dependencies']['axios']='1.20.0'
+          p.write_text(json.dumps(data,indent=2,ensure_ascii=False)+'\n')
+          Path('pnpm-workspace.yaml').write_text('''packages:
+            - "."
+
+          allowBuilds:
+            "@swc/core": true
+            esbuild: true
+            msw: true
+            sharp: true
+            unrs-resolver: true
+
+          overrides:
+            "@modelcontextprotocol/sdk": "^1.32.0"
+            "body-parser@2": "^2.4.0"
+            "browserslist@4": "^4.28.7"
+            "cross-spawn@7": "^7.1.0"
+            "fast-uri@3": "^3.1.6"
+            "form-data@4": "^4.0.6"
+            "js-yaml@4": "^4.3.2"
+            "nanoid@3": "3.3.18"
+            "nanoid@5": "5.1.16"
+            "postcss@8": "^8.5.18"
+            "proxy-addr@2": "^2.0.8"
+            "sharp@0.34": "0.35.5"
+            "source-map-js@1": "^1.2.2"
+          ''')
+          df=Path('dockerfile')
+          s=df.read_text()
+          s=s.replace('  && corepack enable\n','  && corepack enable \\\n  && corepack prepare pnpm@11.0.8 --activate\n')
+          s=s.replace('COPY package.json pnpm-lock.yaml ./','COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./')
+          if 'pnpm-workspace.yaml' not in s or 'pnpm@11.0.8 --activate' not in s: raise RuntimeError('Dockerfile modification failed')
+          df.write_text(s)
+          PY
+      - name: Refresh lockfile and install verified packages
+        working-directory: solidarian-frontend
+        env:
+          CI: 'true'
+        run: |
+          pnpm install --no-frozen-lockfile
+          pnpm install --frozen-lockfile
+          pnpm list --depth 0
+      - name: Build frontend
+        working-directory: solidarian-frontend
+        run: pnpm build
+      - name: Build Docker image
+        run: docker build --progress plain -f solidarian-frontend/dockerfile -t solidarianid-frontend:repair solidarian-frontend
+      - name: Install Trivy
+        uses: aquasecurity/setup-trivy@e07451d2e059ed86c2870430ea286b3a9e0bf241
+        with:
+          version: v0.76.1
+      - name: Trivy JSON report
+        run: |
+          mkdir -p trivy-repair
+          trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --format json --output trivy-repair/vulnerabilities.json solidarianid-frontend:repair
+          python3 - <<'PY'
+          import json,collections
+          r=json.load(open('trivy-repair/vulnerabilities.json'))
+          v=[x for section in r.get('Results',[]) for x in section.get('Vulnerabilities',[]) or []]
+          print('High/Critical findings:',len(v))
+          for (name,version),n in collections.Counter((x.get('PkgName'),x.get('InstalledVersion')) for x in v).most_common():
+              print(name,version,n)
+          PY
+      - name: Enforce HIGH/CRITICAL security gate
+        run: trivy image --image-src docker --scanners vuln --severity HIGH,CRITICAL --exit-code 1 solidarianid-frontend:repair
+      - name: Upload diagnosis and candidate lockfile
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: frontend-remediation-validation
+          path: |
+            trivy-repair/vulnerabilities.json
+            solidarian-frontend/pnpm-lock.yaml
+            solidarian-frontend/pnpm-workspace.yaml
+          retention-days: 7
+      - name: Commit only after build and Trivy both pass
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add solidarian-frontend/package.json solidarian-frontend/pnpm-lock.yaml solidarian-frontend/pnpm-workspace.yaml solidarian-frontend/dockerfile
+          git diff --cached --check
+          git commit -m "fix(security): remediate frontend dependencies and PNPM build policy"
+          git push origin HEAD:fix/frontend-trivy-repair
